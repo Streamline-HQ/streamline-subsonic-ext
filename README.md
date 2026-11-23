@@ -71,7 +71,7 @@ STREAMLINE_BIN=/path/to/streamline task test:e2e   # end-to-end against a real S
 
 The extension SDK is the `github.com/datahearth/streamline/extensions/sdk` module from the Streamline repository. It has no tagged release yet, so `go.mod` pins it to a commit; move it with `go get github.com/datahearth/streamline/extensions/sdk@<commit>`. To build against a local Streamline checkout, add it to your own `go.work` with `go work use ../streamline/extensions/sdk`, and keep that out of commits.
 
-Releases are built by CI: pushing a `v*` tag publishes `subsonic.wasm` and its checksum.
+Releases are cut with `task release VERSION=X.Y.Z`: it sets `version` in `main.go`, regenerates `CHANGELOG.md` with git-cliff, then tags and pushes. CI publishes `subsonic.wasm` and its checksum with notes built from that changelog section.
 
 
 ## Contributing
