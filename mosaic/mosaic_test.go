@@ -6,6 +6,10 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 
 	g "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -160,6 +164,37 @@ var _ = g.Describe("mosaic", g.Label("unit"), func() {
 			img, err = jpeg.Decode(bytes.NewReader(out))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(img.Bounds().Size()).To(Equal(image.Pt(15, 45)))
+		})
+
+		g.It("has ffmpeg scale a file the same way", func() {
+			ffmpeg, err := exec.LookPath("ffmpeg")
+			if err != nil {
+				g.Skip("no ffmpeg on PATH")
+			}
+			file := filepath.Join(g.GinkgoT().TempDir(), "cover.png")
+			Expect(os.WriteFile(file, encodePNG(solid(400, 200, red)), 0o600)).
+				To(Succeed())
+			out, err := exec.Command(ffmpeg, FitArgs(file, 100)...).Output()
+			Expect(err).NotTo(HaveOccurred())
+			img, err := jpeg.Decode(bytes.NewReader(out))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(img.Bounds().Size()).To(Equal(image.Pt(100, 50)))
+			near(img.At(50, 25), red)
+		})
+
+		g.It("scales a large cover without a full-size copy of it", func() {
+			const side = 3000
+			var src bytes.Buffer
+			Expect(jpeg.Encode(&src, solid(side, side, red), nil)).To(Succeed())
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, scaled, err := Fit(src.Bytes(), 300)
+			runtime.ReadMemStats(&after)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(scaled).To(BeTrue())
+			// Decoding takes 1.5 bytes a pixel; an RGBA copy would add 4.
+			Expect(after.TotalAlloc - before.TotalAlloc).
+				To(BeNumerically("<", 3*side*side))
 		})
 
 		g.It("never enlarges a cover, nor touches one it cannot decode", func() {

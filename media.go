@@ -275,7 +275,7 @@ func mediaPoster(c *reqCtx, kind, table string, id uint32) sdk.Response {
 		//nolint:gosec // built from a kind and a uint32
 		data, err := os.ReadFile(guest)
 		if err == nil {
-			return coverBytes(c, contentType, data)
+			return coverBytes(c, contentType, data, path.Join(folder.HostPath, rel))
 		}
 	}
 	return sdk.Response{
@@ -296,9 +296,14 @@ func coverSizeParam(c *reqCtx) int { return c.intParam("size", 0, 0, 1<<14) }
 // coverBytes answers a cover held in memory, scaled down to the size the
 // client asks for. A cover already that small, or one that does not decode,
 // is sent as it is.
-func coverBytes(c *reqCtx, contentType string, data []byte) sdk.Response {
+func coverBytes(
+	c *reqCtx,
+	contentType string,
+	data []byte,
+	hostPath string,
+) sdk.Response {
 	if size := coverSizeParam(c); size > 0 {
-		if scaled, ok := coverScaled(c, data, size); ok {
+		if scaled, ok := coverScaled(c, data, hostPath, size); ok {
 			return coverResponse("image/jpeg", scaled)
 		}
 	}
@@ -308,10 +313,15 @@ func coverBytes(c *reqCtx, contentType string, data []byte) sdk.Response {
 // coverScaled is data scaled so its larger side is size, from the cache
 // folder when it was drawn before. The key names the cover's bytes and the
 // size, so a changed cover draws again. ok is false when nothing was scaled.
-func coverScaled(c *reqCtx, data []byte, size int) (scaled []byte, ok bool) {
-	sum := sha256.Sum256(append(
-		[]byte(strconv.Itoa(size)+"\n"), data...,
-	))
+// hostPath is where the host finds the same bytes, empty when they are in no
+// file: the host's ffmpeg then scales them, and the guest only when it cannot.
+func coverScaled(
+	c *reqCtx, data []byte, hostPath string, size int,
+) (scaled []byte, ok bool) {
+	h := sha256.New()
+	h.Write([]byte(strconv.Itoa(size) + "\n"))
+	h.Write(data)
+	sum := h.Sum(nil)
 	cachePath := ""
 	if cache, has := c.req.Folder("cache"); has {
 		cachePath = path.Join(
@@ -322,13 +332,22 @@ func coverScaled(c *reqCtx, data []byte, size int) (scaled []byte, ok bool) {
 			return hit, true
 		}
 	}
-	scaled, ok, err := mosaic.Fit(data, size)
-	if err != nil {
-		sdk.Log("warn", "scaling a cover failed", "error", err.Error())
-		return nil, false
+	if hostPath != "" && mosaic.Larger(data, size) {
+		res, err := sdk.FFmpeg("ffmpeg", mosaic.FitArgs(hostPath, size)...)
+		if err == nil && res.Error == "" && res.ExitCode == 0 {
+			scaled = res.Stdout
+		}
 	}
-	if !ok {
-		return nil, false
+	if len(scaled) == 0 {
+		var err error
+		scaled, ok, err = mosaic.Fit(data, size)
+		if err != nil {
+			sdk.Log("warn", "scaling a cover failed", "error", err.Error())
+			return nil, false
+		}
+		if !ok {
+			return nil, false
+		}
 	}
 	if cachePath != "" {
 		playlistStoreCover(cachePath, scaled)

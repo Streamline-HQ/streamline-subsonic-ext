@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"math"
+	"strconv"
 )
 
 const (
@@ -43,9 +44,45 @@ func Square(data []byte) (image.Image, bool) {
 		return nil, false
 	}
 	at := b.Min.Add(image.Pt((b.Dx()-side)/2, (b.Dy()-side)/2))
-	rgba := image.NewRGBA(image.Rect(0, 0, side, side))
-	draw.Draw(rgba, rgba.Bounds(), img, at, draw.Src)
-	return downscale(rgba, Tile, Tile), true
+	square := image.Rectangle{Min: at, Max: at.Add(image.Pt(side, side))}
+	return downscale(img, square, Tile, Tile), true
+}
+
+// Larger reports whether data is an image with a side above maxSide. It reads
+// the header only.
+func Larger(data []byte, maxSide int) bool {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return err == nil && cfg.Width > 0 && cfg.Height > 0 &&
+		max(cfg.Width, cfg.Height) > maxSide
+}
+
+// FitArgs is the ffmpeg command line, minus the binary, that does what Fit
+// does to the file at path and writes the JPEG to stdout. The host's ffmpeg
+// decodes outside the guest's memory, which a large cover does not fit in.
+func FitArgs(path string, maxSide int) []string {
+	side := strconv.Itoa(maxSide)
+	return []string{
+		"-nostdin",
+		"-v",
+		"error",
+		// One image gains nothing from a thread per core, and up to eight of
+		// these run at once.
+		"-threads",
+		"1",
+		"-i",
+		path,
+		"-vf",
+		"scale=" + side + ":" + side + ":force_original_aspect_ratio=decrease",
+		"-frames:v",
+		"1",
+		"-c:v",
+		"mjpeg",
+		"-q:v",
+		"3",
+		"-f",
+		"image2pipe",
+		"-",
+	}
 }
 
 // Fit scales a cover so its larger side is maxSide, keeping its proportions,
@@ -56,25 +93,23 @@ func Fit(data []byte, maxSide int) ([]byte, bool, error) {
 	if maxSide <= 0 {
 		return nil, false, nil
 	}
+	if !Larger(data, maxSide) {
+		return nil, false, nil
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, false, nil //nolint:nilerr // undecodable is served as it is
 	}
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
-	if w == 0 || h == 0 || max(w, h) <= maxSide {
-		return nil, false, nil
-	}
 	dw, dh := maxSide, max(h*maxSide/w, 1)
 	if h > w {
 		dw, dh = max(w*maxSide/h, 1), maxSide
 	}
-	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
 	var out bytes.Buffer
 	if err := jpeg.Encode(
 		&out,
-		downscale(rgba, dw, dh),
+		downscale(img, b, dw, dh),
 		&jpeg.Options{Quality: jpegQuality},
 	); err != nil {
 		return nil, false, err
@@ -112,20 +147,30 @@ func Grid(covers []image.Image) ([]byte, bool, error) {
 	return out.Bytes(), true, nil
 }
 
-// downscale averages each destination pixel over the source pixels it covers:
-// a box filter, which for a reduction is as good as a player shows a cover
-// at. A source smaller than the destination is stretched by repetition.
-func downscale(src *image.RGBA, w, h int) *image.RGBA {
-	sw, sh := src.Bounds().Dx(), src.Bounds().Dy()
+// downscale averages each destination pixel over the pixels of the region
+// from of src it covers: a box filter, which for a reduction is as good as a
+// player shows a cover at. A region smaller than the destination is stretched
+// by repetition.
+//
+// The source is converted to RGBA one band of rows at a time: a full-size
+// copy of a large cover (4 bytes a pixel) does not fit beside the decoded
+// image in the memory a guest instance has.
+func downscale(src image.Image, from image.Rectangle, w, h int) *image.RGBA {
+	sw, sh := from.Dx(), from.Dy()
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	band := image.NewRGBA(image.Rect(0, 0, sw, sh/h+1))
 	for dy := range h {
 		y0, y1 := dy*sh/h, max((dy+1)*sh/h, dy*sh/h+1)
+		draw.Draw(
+			band, image.Rect(0, 0, sw, y1-y0),
+			src, from.Min.Add(image.Pt(0, y0)), draw.Src,
+		)
 		for dx := range w {
 			x0, x1 := dx*sw/w, max((dx+1)*sw/w, dx*sw/w+1)
 			var sum [4]uint64
 			var n uint64
-			for y := y0; y < y1; y++ {
-				row := src.Pix[y*src.Stride:]
+			for y := range y1 - y0 {
+				row := band.Pix[y*band.Stride:]
 				for x := x0; x < x1; x++ {
 					for k := range 4 {
 						sum[k] += uint64(row[x*4+k])
