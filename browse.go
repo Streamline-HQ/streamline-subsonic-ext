@@ -708,6 +708,11 @@ func browseArtistOf(c *reqCtx) (browseArtist, error) {
 // collaboration), those sharing a band member, a member who is an artist of
 // the library or a band the seed belongs to, and the artists credited on each
 // other's releases (track artist, featuring, performer).
+//
+// The last part reads the seed's credits once, into an IN list. Joined to
+// streamline_album_artists instead, SQLite may loop over that view's rows and
+// scan music_credits, which has no index on mbid, once for each of them: past
+// the host's 5 s statement limit on a library of 6,000 songs.
 const browseRelated = `SELECT s2.artist_id FROM streamline_album_artists s1
 	JOIN streamline_album_artists s2 ON s2.album_id = s1.album_id
 	WHERE s1.artist_id = ?
@@ -727,12 +732,12 @@ UNION SELECT x.id FROM streamline_music_credits mc
 				WHERE ra.artist_id = ?))
 UNION SELECT m.artist_id FROM streamline_artist_members m
 	WHERE m.mbid = ? AND m.mbid <> ''
-UNION SELECT ca.artist_id FROM streamline_music_credits mc
-	LEFT JOIN streamline_tracks ct ON ct.id = mc.track_id
-	JOIN streamline_album_artists ca
-		ON ca.album_id = COALESCE(mc.album_id, ct.album_id)
-	WHERE mc.mbid = ? AND mc.mbid <> ''
-		AND mc.kind IN ('artist', 'featuring', 'performer')`
+UNION SELECT ca.artist_id FROM streamline_album_artists ca
+	WHERE ca.album_id IN (SELECT COALESCE(mc.album_id, ct.album_id)
+		FROM streamline_music_credits mc
+		LEFT JOIN streamline_tracks ct ON ct.id = mc.track_id
+		WHERE mc.mbid = ? AND mc.mbid <> ''
+			AND mc.kind IN ('artist', 'featuring', 'performer'))`
 
 func browseRelatedArgs(ar browseArtist) []any {
 	return []any{ar.id, ar.id, ar.id, ar.id, ar.id, ar.mbid, ar.mbid}
