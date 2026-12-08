@@ -81,6 +81,10 @@ type songQuery struct {
 }
 
 // The first file a track still has on disk is the one a client is offered.
+// f.track_id = t.id repeats what the subquery implies so that SQLite can
+// reach f through the track index: with f.id alone, a statistic that counts
+// few music files (one taken before the music was added) has it scan every
+// music file for each track, past the host's 5 s statement limit.
 var songSQL = `SELECT t.id, t.mbid, t.title, t.disc, t.position, t.duration,
 	t.artist_credit, f.added_at,
 	al.id, al.title, al.release_date,
@@ -89,7 +93,7 @@ var songSQL = `SELECT t.id, t.mbid, t.title, t.disc, t.position, t.duration,
 FROM streamline_tracks t
 JOIN streamline_albums al ON al.id = t.album_id
 JOIN streamline_artists ar ON ar.id = al.artist_id
-JOIN streamline_music_files f ON f.id = (
+JOIN streamline_music_files f ON f.track_id = t.id AND f.id = (
 	SELECT min(pf.id) FROM streamline_music_files pf
 	WHERE pf.track_id = t.id AND pf.missing = 0)`
 

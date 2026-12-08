@@ -67,6 +67,96 @@ func browseCore(query string, args ...any) {
 	Expect(err).NotTo(HaveOccurred())
 }
 
+// browseBulkAlbum adds an artist with one album of tracks playable tracks,
+// removed when the spec ends. The files' paths need not exist for search.
+func browseBulkAlbum(tracks int) {
+	GinkgoHelper()
+	now := coreTime(time.Now())
+	tx, err := app.core.Begin()
+	Expect(err).NotTo(HaveOccurred())
+	exec := func(query string, args ...any) int64 {
+		GinkgoHelper()
+		res, err := tx.Exec(query, args...)
+		Expect(err).NotTo(HaveOccurred())
+		id, err := res.LastInsertId()
+		Expect(err).NotTo(HaveOccurred())
+		return id
+	}
+	name := app.unique("Bulk")
+	artistID := exec(`INSERT INTO artists(create_time, update_time, mbid, name,
+		sort_name, genre) VALUES(?, ?, ?, ?, ?, '')`,
+		now, now, app.unique("bulk-mbid"), name, name)
+	albumID := exec(`INSERT INTO albums(create_time, update_time, mbid, title,
+		type, status, artist_albums) VALUES(?, ?, ?, ?, 'album', 'available', ?)`,
+		now, now, app.unique("bulk-album"), app.unique("Bulk Album"), artistID)
+	for t := range tracks {
+		trackID := exec(`INSERT INTO tracks(create_time, update_time, title,
+			position, duration, album_tracks) VALUES(?, ?, ?, ?, 60, ?)`,
+			now, now, fmt.Sprintf("Bulk %d", t), t+1, albumID)
+		exec(`INSERT INTO media_files(create_time, update_time, path, size,
+			format, quality, duration_seconds, bitrate, audio_channels,
+			track_media_files) VALUES(?, ?, ?, 1000, 'flac', 'lossless', 60,
+			800000, 2, ?)`,
+			now, now, fmt.Sprintf("/bulk/%d/%d.flac", albumID, t), trackID)
+	}
+	Expect(tx.Commit()).To(Succeed())
+	DeferCleanup(func() {
+		browseCore(`DELETE FROM media_files WHERE track_media_files IN
+			(SELECT id FROM tracks WHERE album_tracks = ?)`, albumID)
+		browseCore("DELETE FROM tracks WHERE album_tracks = ?", albumID)
+		browseCore("DELETE FROM albums WHERE id = ?", albumID)
+		browseCore("DELETE FROM artists WHERE id = ?", artistID)
+	})
+}
+
+// browseFewMusicFilesStat analyzes media_files, then has the planner believe
+// the library holds 3 music files, as the host's statistics read when the
+// music arrived after they were taken, until the spec ends.
+func browseFewMusicFilesStat() {
+	GinkgoHelper()
+	read := func() map[string]string {
+		GinkgoHelper()
+		rows, err := app.core.Query(
+			"SELECT idx, stat FROM sqlite_stat1 WHERE tbl = 'media_files'",
+		)
+		Expect(err).NotTo(HaveOccurred())
+		out := map[string]string{}
+		for rows.Next() {
+			var idx, stat string
+			Expect(rows.Scan(&idx, &stat)).To(Succeed())
+			out[idx] = stat
+		}
+		Expect(rows.Err()).NotTo(HaveOccurred())
+		Expect(rows.Close()).To(Succeed())
+		return out
+	}
+	var analyzed bool
+	Expect(app.core.QueryRow(
+		"SELECT count(*) > 0 FROM sqlite_schema WHERE name = 'sqlite_stat1'",
+	).Scan(&analyzed)).To(Succeed())
+	var saved map[string]string
+	if analyzed {
+		saved = read()
+	}
+	// ANALYZE also creates sqlite_stat1, which CREATE TABLE may not.
+	browseCore("ANALYZE media_files")
+	stale := read()
+	stale["mediafile_track_media_files"] = "3 1"
+	set := func(stats map[string]string) {
+		browseCore("DELETE FROM sqlite_stat1 WHERE tbl = 'media_files'")
+		for idx, stat := range stats {
+			browseCore(`INSERT INTO sqlite_stat1(tbl, idx, stat)
+				VALUES('media_files', ?, ?)`, idx, stat)
+		}
+		// A schema change makes every connection, the host's included, load
+		// the statistics again.
+		browseCore("CREATE TABLE stat_reload(x)")
+		browseCore("DROP TABLE stat_reload")
+	}
+	DeferCleanup(set, saved)
+	set(stale)
+}
+
 func browseNames(artists map[string]any) []string {
 	GinkgoHelper()
 	var names []string
@@ -1137,6 +1227,16 @@ var _ = Describe("browsing the library", Label("e2e"), func() {
 	})
 
 	Describe("search", func() {
+		It("lists every song when the statistics count few music files", func() {
+			browseBulkAlbum(3000)
+			browseFewMusicFilesStat()
+			res := obj(u.call("search3", url.Values{
+				"query": {""}, "artistCount": {"0"}, "albumCount": {"0"},
+				"songCount": {"500"},
+			}), "searchResult3")
+			Expect(list(res, "song")).To(HaveLen(500))
+		})
+
 		It("searches artists, albums and songs", func() {
 			res := obj(
 				u.call("search3", url.Values{"query": {strings.ToLower(band.Name)}}),
