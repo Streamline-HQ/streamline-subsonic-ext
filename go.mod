@@ -1,6 +1,6 @@
 module github.com/streamline-hq/streamline-subsonic-ext
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/datahearth/streamline/extensions/sdk v0.0.0-20261115232852-feef5792fa96

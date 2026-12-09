@@ -1,6 +1,6 @@
 module github.com/streamline-hq/streamline-subsonic-ext/e2e
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/delucks/go-subsonic v0.0.0-20240806025900-2a743ec36238
