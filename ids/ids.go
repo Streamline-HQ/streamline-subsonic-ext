@@ -5,6 +5,7 @@ package ids
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -47,4 +48,29 @@ func Parse(s string) (kind string, id uint32, err error) {
 		return "", 0, fmt.Errorf("malformed id %q: %w", s, err)
 	}
 	return kind, uint32(n), nil
+}
+
+// An outside id names a MusicBrainz entity that may not be in the library:
+// "<kind>-<mbid>". These kinds are not in knownKinds, so Parse refuses them
+// and a library handler answers them as an id it does not know.
+const (
+	KindOutsideArtist = "mbar"
+	KindOutsideAlbum  = "mbal"
+	KindOutsideTrack  = "mbtr"
+)
+
+var outsideRe = regexp.MustCompile(
+	`^(mbar|mbal|mbtr)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`,
+)
+
+func Outside(kind, mbid string) string { return kind + "-" + strings.ToLower(mbid) }
+
+// ParseOutside splits an outside id into its kind and MBID. Anything else,
+// a library id included, is malformed.
+func ParseOutside(s string) (kind, mbid string, err error) {
+	m := outsideRe.FindStringSubmatch(s)
+	if m == nil {
+		return "", "", fmt.Errorf("malformed outside id %q", s)
+	}
+	return m[1], m[2], nil
 }
