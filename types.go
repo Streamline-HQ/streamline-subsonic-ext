@@ -1,6 +1,9 @@
 package main
 
-import "github.com/streamline-hq/streamline-subsonic-ext/envelope"
+import (
+	"github.com/streamline-hq/streamline-subsonic-ext/envelope"
+	"github.com/streamline-hq/streamline-subsonic-ext/music"
+)
 
 // body is the payload a handler sets, at most one field non-nil, serialized
 // inside <subsonic-response> / "subsonic-response".
@@ -30,6 +33,8 @@ type body struct {
 	SearchResult           *searchResult           `xml:"searchResult,omitempty"           json:"searchResult,omitempty"`
 	SearchResult2          *searchResult2          `xml:"searchResult2,omitempty"          json:"searchResult2,omitempty"`
 	SearchResult3          *search3                `xml:"searchResult3,omitempty"          json:"searchResult3,omitempty"`
+	MusicSearch            *music.Search           `xml:"musicSearch,omitempty"            json:"musicSearch,omitempty"`
+	MusicAdd               *music.Add              `xml:"musicAdd,omitempty"               json:"musicAdd,omitempty"`
 	Playlists              *playlists              `xml:"playlists,omitempty"              json:"playlists,omitempty"`
 	Playlist               *playlistWith           `xml:"playlist,omitempty"               json:"playlist,omitempty"`
 	Shares                 *shares                 `xml:"shares,omitempty"                 json:"shares,omitempty"`

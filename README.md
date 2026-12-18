@@ -28,9 +28,10 @@ It lets any Subsonic app (Symfonium, DSub, Ultrasonic, Tempo, play:Sub, Feishin,
 | Covers | Album, artist, song and playlist covers, scaled to the requested size and cached |
 | Lyrics | Sidecar `.lrc` files (timed, enhanced LRC) and embedded lyrics tags, with their language |
 | Internet radio | A shared station list, managed by admins |
+| Adding music | `streamline/searchMusic` and `streamline/addMusic` search MusicBrainz and add or request an artist, album or track in Streamline, as the signed-in account |
 | Admin | Library rescan and scan status, user listing, own password change |
 
-OpenSubsonic extensions: `formPost`, `songLyrics`, `transcodeOffset`, `indexBasedQueue`; JSON, XML and JSONP responses.
+OpenSubsonic extensions: `formPost`, `songLyrics`, `transcodeOffset`, `indexBasedQueue`, and `streamlineMusic` (this server's own, for the two calls above); JSON, XML and JSONP responses.
 
 Not supported: podcasts, chat, jukebox mode, video and avatars.
 
@@ -38,24 +39,26 @@ The full user guide is [docs/wiki/Subsonic.md](docs/wiki/Subsonic.md).
 
 ## Install
 
-Requires a Streamline release that serves extensions at `/extensions/<name>` (extension contract version 2). Version 1.x of this extension targets the release before it, which mounted it at `/rest` and `/share`.
+Requires a Streamline release that serves extensions at `/extensions/<name>` (extension contract version 2). Adding music also needs a release that knows the `music_requests` service; releases before v4.3.0 do not. Version 1.x of this extension targets the release before it, which mounted it at `/rest` and `/share`.
 
 1. Download `subsonic.wasm` and `subsonic.wasm.sha256` from the [latest release](../../releases/latest).
 2. In Streamline, open **Settings → Extensions → Add**, give the URL of `subsonic.wasm` and its SHA-256, then review the views, folders and services it asks for. See the [Extensions](https://github.com/DataHearth/streamline/wiki/Extensions) wiki page.
 3. Each user generates a **Subsonic password** from the **Subsonic** card on their account page. It is separate from the web login password and never works for the web UI.
 4. In the app, use `https://your-host/extensions/subsonic` as the server, the account's **email** as the user name and the Subsonic password. In apps that offer several server types, pick Subsonic or OpenSubsonic.
 
-Admins set what an account may do from an app (stream, download, manage playlists, share, rate, change its own password, maximum bit rate) on the account's page, under **Subsonic apps**.
+Admins set what an account may do from an app (stream, download, manage playlists, share, rate, change its own password, add music, maximum bit rate) on the account's page, under **Subsonic apps**.
 
 > Nothing is carried over from the Subsonic server that used to be built into Streamline: every account starts without a Subsonic password, and stars, playlists and the rest start empty.
 
 ### Permissions it requests
 
+An update that adds `music_requests` is not run until an admin approves it, and every Subsonic app is cut off meanwhile. Once Streamline is on a release that knows `music_requests`, add it to the extension's grants in Streamline's configuration before updating. Before that, do not: Streamline refuses a grant it does not know and the extension would fail to load.
+
 | Kind | Granted |
 | --- | --- |
 | Views | `artists`, `artist_members`, `albums`, `album_artists`, `tracks`, `music_credits`, `music_files`, `genres`, `users`, `user_logins` |
 | Folders | `music`, `artwork`, `cache` |
-| Services | `ffmpeg` (transcoding, cover scaling), `library_scan` (rescan from an app) |
+| Services | `ffmpeg` (transcoding, cover scaling), `library_scan` (rescan from an app), `music_requests` (search MusicBrainz and add or request music in the name of any account) |
 
 ## Development
 

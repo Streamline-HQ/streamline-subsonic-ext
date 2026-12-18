@@ -20,6 +20,7 @@ const (
 	permShare          permission = "shareRole"
 	permRate           permission = "commentRole"
 	permChangePassword permission = "settingsRole"
+	permAddMusic       permission = "addMusicRole"
 )
 
 // account is the signed-in Subsonic user: who Streamline says they are and
@@ -36,6 +37,7 @@ type account struct {
 	CanShare           bool
 	CanRate            bool
 	CanChangePassword  bool
+	CanAddMusic        bool
 	// MaxBitRate is the kbps ceiling on every stream; 0 is none.
 	MaxBitRate uint16
 	// Locked is Streamline's lockout after failed sign-ins.
@@ -56,6 +58,8 @@ func (a *account) allowed(p permission) bool {
 		return a.CanRate
 	case permChangePassword:
 		return a.CanChangePassword
+	case permAddMusic:
+		return a.CanAddMusic
 	}
 	return false
 }
@@ -69,7 +73,7 @@ const touchInterval = 5 * time.Minute
 const accountColumns = `COALESCE(a.can_stream, 1), COALESCE(a.can_download, 1),
 	COALESCE(a.can_manage_playlists, 1), COALESCE(a.can_share, 1),
 	COALESCE(a.can_rate, 1), COALESCE(a.can_change_password, 1),
-	COALESCE(a.max_bit_rate, 0)`
+	COALESCE(a.max_bit_rate, 0), COALESCE(mp.can_add_music, 1)`
 
 // scanAccount reads l.user_id, l.email, u.role, u.display_name, then
 // accountColumns, then u.locked.
@@ -86,7 +90,8 @@ func scanAccount(r row) *account {
 		CanRate:            r.bool(8),
 		CanChangePassword:  r.bool(9),
 		MaxBitRate:         uint16(min(max(r.int(10), 0), maxBitRateCeiling)),
-		Locked:             r.bool(11),
+		CanAddMusic:        r.bool(11),
+		Locked:             r.bool(12),
 	}
 }
 
@@ -98,6 +103,7 @@ func loadAccount(userID uint32) (acc *account, found bool, err error) {
 		FROM streamline_user_logins l
 		JOIN streamline_users u ON u.id = l.user_id
 		LEFT JOIN accounts a ON a.user_id = l.user_id
+		LEFT JOIN music_permissions mp ON mp.user_id = l.user_id
 		WHERE l.user_id = ?`,
 		userID,
 	)
@@ -115,6 +121,7 @@ func loadAccountByEmail(email string) (acc *account, found bool, err error) {
 		FROM streamline_user_logins l
 		JOIN streamline_users u ON u.id = l.user_id
 		LEFT JOIN accounts a ON a.user_id = l.user_id
+		LEFT JOIN music_permissions mp ON mp.user_id = l.user_id
 		WHERE l.email = ?`,
 		strings.ToLower(strings.TrimSpace(email)),
 	)

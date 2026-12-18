@@ -219,6 +219,9 @@ func mediaDownload(c *reqCtx) sdk.Response {
 // mediaCoverArt serves an album's cover for an album or a song, a grid of its
 // albums' covers for a playlist, and an artist's photo.
 func mediaCoverArt(c *reqCtx) sdk.Response {
+	if kind, mbid, err := ids.ParseOutside(c.param("id")); err == nil {
+		return mediaOutsideCover(c, kind, mbid)
+	}
 	kind, id, err := c.anyIDParam("id")
 	if err != nil {
 		return c.failErr(err)
@@ -243,6 +246,29 @@ func mediaCoverArt(c *reqCtx) sdk.Response {
 		return servePlaylistCover(c, id)
 	}
 	return c.failErr(envelope.NotFound())
+}
+
+// mediaOutsideCover has Streamline serve the art of an artist or album that
+// may not be in the library, once this call has returned. A song's coverArt is
+// its album's, so an outside track has none of its own.
+func mediaOutsideCover(c *reqCtx, kind, mbid string) sdk.Response {
+	if err := c.require(permAddMusic); err != nil {
+		return c.failErr(err)
+	}
+	var artKind string
+	switch kind {
+	case ids.KindOutsideArtist:
+		artKind = "artists"
+	case ids.KindOutsideAlbum:
+		artKind = "albums"
+	default:
+		return c.failErr(envelope.NotFound())
+	}
+	return sdk.Response{
+		Status:         http.StatusOK,
+		Headers:        map[string][]string{"Cache-Control": {coverCacheControl}},
+		ServeLookupArt: &sdk.ServeLookupArt{Kind: artKind, MBID: mbid},
+	}
 }
 
 // coverCacheControl lets an app keep a cover for a day. Private: the request

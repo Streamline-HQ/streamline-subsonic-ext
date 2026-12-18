@@ -35,7 +35,7 @@ func manifest() int32 {
 			"music_credits", "music_files", "genres", "users", "user_logins",
 		},
 		Folders:      []string{"music", "artwork", "cache"},
-		Services:     []string{"ffmpeg", "library_scan"},
+		Services:     []string{"ffmpeg", "library_scan", "music_requests"},
 		AccountCards: accountCards(),
 	})
 }
@@ -80,6 +80,7 @@ var extensions = []openSubsonicExtension{
 	{Name: "songLyrics", Versions: []int{1}},
 	{Name: "transcodeOffset", Versions: []int{1}},
 	{Name: "indexBasedQueue", Versions: []int{1}},
+	{Name: "streamlineMusic", Versions: []int{1}},
 }
 
 func route(r sdk.Request) sdk.Response {

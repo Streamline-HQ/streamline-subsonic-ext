@@ -92,6 +92,7 @@ func getUsers(c *reqCtx) sdk.Response {
 		FROM streamline_user_logins l
 		JOIN streamline_users u ON u.id = l.user_id
 		LEFT JOIN accounts a ON a.user_id = l.user_id
+		LEFT JOIN music_permissions mp ON mp.user_id = l.user_id
 		ORDER BY l.email`,
 	)
 	if err != nil {

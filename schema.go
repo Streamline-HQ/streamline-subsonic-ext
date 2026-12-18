@@ -5,7 +5,7 @@ import "strconv"
 // schemaVersion names the marker table ensureSchema looks for. Bump it when
 // the statements below change; every statement is idempotent, so a request
 // that finds no marker for this version runs them all again.
-const schemaVersion = 2
+const schemaVersion = 3
 
 // The extension's own tables and their indexes.
 //
@@ -33,6 +33,14 @@ var schema = []string{
 		can_rate INTEGER NOT NULL DEFAULT 1,
 		can_change_password INTEGER NOT NULL DEFAULT 1,
 		max_bit_rate INTEGER NOT NULL DEFAULT 0 CHECK (max_bit_rate BETWEEN 0 AND 320)
+	)`,
+
+	// The "Add music" switch, apart from accounts: ensureSchema reruns the
+	// whole list, and an ALTER TABLE ADD COLUMN fails the second time. A
+	// missing row reads as on.
+	`CREATE TABLE IF NOT EXISTS music_permissions(
+		user_id INTEGER PRIMARY KEY,
+		can_add_music INTEGER NOT NULL DEFAULT 1
 	)`,
 
 	// One listener's star, rating (0 is unrated) and play count on an artist,

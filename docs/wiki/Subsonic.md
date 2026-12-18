@@ -20,6 +20,7 @@ Apps such as Symfonium, DSub, Ultrasonic, Tempo, play:Sub, Feishin and Sublime M
 | Lyrics | From a `.lrc` file next to the song (timed, karaoke-style in apps that support it) or from lyrics embedded in the file's tags |
 | Downloads | The original file, for offline listening |
 | Internet radio | A shared list of radio streams; any user can listen, only admins can add, edit or remove stations |
+| Adding music | An app that supports `streamlineMusic` searches MusicBrainz for artists, albums and tracks and adds them to Streamline, as the signed-in account: an admin or member adds at once, a request-only account sends a request. See [Adding music](#adding-music) |
 | Library scan | "Rescan" in an app starts Streamline's library scan (admins only); the scan status reports how many tracks have a file |
 | Users | Read your own account and change your own Subsonic password; admins can list accounts. Accounts and their Subsonic permissions are managed in the web UI |
 
@@ -78,8 +79,18 @@ Accounts are managed by an admin in Streamline's web UI (Settings → Users), ne
 
 - **The user name is the email** you sign in with.
 - **Changing your password from an app** changes your own Subsonic password only, never your web login password, and only if your account allows it. Nobody can change another account's password from an app, admins included.
-- **Permissions.** On a user's page in the web UI, the **Subsonic apps** card (an admin edits it for another user) has switches for what the account may do from an app: stream, download, create and edit playlists, create share links, rate, and change their own Subsonic password. Every account starts with all of them on. They never limit the web UI, and browsing, searching, starring and scrobbling are always allowed.
+- **Permissions.** On a user's page in the web UI, the **Subsonic apps** card (an admin edits it for another user) has switches for what the account may do from an app: stream, download, create and edit playlists, create share links, rate, add music, and change their own Subsonic password. Every account starts with all of them on. They never limit the web UI, and browsing, searching, starring and scrobbling are always allowed.
 - **Maximum bitrate.** The same card caps the account's streams (64 to 320 kbps, or no limit). Every stream above the cap is converted, even when the app asks for the original file. The cap needs Streamline's ffmpeg: without it the original file is sent.
+
+## Adding music
+
+`streamline/searchMusic` (`query`) and `streamline/addMusic` (`kind`, `id`, `title`, and for an album or track `artistId`, `artistName`, and for a track `albumId`) answer in the usual envelope, as `musicSearch` and `musicAdd`. The ids they hand out (`mbar-…`, `mbal-…`, `mbtr-…`, a MusicBrainz id after the prefix) name music that may not be in the library, and `getCoverArt` serves the cover of an artist or album among them. An artist's cover is only known for a while after a search that listed it; otherwise `getCoverArt` answers a bare 404.
+
+Each item has a `state`: `none`, `requested` or `library`. A search answers `<musicSearch busy="true"/>` while Streamline is running other searches for this extension; the app asks again. `musicAdd` answers `added` or `requested`.
+
+The **Add music** switch on the **Subsonic apps** card turns both calls and the covers off for an account, with error 50. It is on by default. `getOpenSubsonicExtensions` is answered before sign-in and lists `streamlineMusic` whatever the switch says. Streamline must approve the `music_requests` service for the extension.
+
+Adding a single track needs track requests in Streamline, which do not exist yet: `addMusic` with `kind=track` answers an error until they do.
 
 ## Library scan
 

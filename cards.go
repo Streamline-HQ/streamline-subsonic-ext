@@ -55,6 +55,7 @@ func accountCards() []sdk.AccountCard {
 					Kind:  sdk.FieldSwitch,
 					Label: "Change their own Subsonic password",
 				},
+				{ID: "can_add_music", Kind: sdk.FieldSwitch, Label: "Add music"},
 				{
 					ID:    "max_bit_rate",
 					Kind:  sdk.FieldNumber,
@@ -213,6 +214,7 @@ func readSettings(userID uint32) (sdk.Response, error) {
 		"can_share":            acc.CanShare,
 		"can_rate":             acc.CanRate,
 		"can_change_password":  acc.CanChangePassword,
+		"can_add_music":        acc.CanAddMusic,
 		"max_bit_rate":         acc.MaxBitRate,
 	}})
 }
@@ -228,6 +230,7 @@ func writeSettings(userID uint32, raw []byte) (sdk.Response, error) {
 			Share           *bool `json:"can_share"`
 			Rate            *bool `json:"can_rate"`
 			ChangePassword  *bool `json:"can_change_password"`
+			AddMusic        *bool `json:"can_add_music"`
 			MaxBitRate      *int  `json:"max_bit_rate"`
 		} `json:"values"`
 	}
@@ -240,6 +243,15 @@ func writeSettings(userID uint32, raw []byte) (sdk.Response, error) {
 			"INSERT OR IGNORE INTO accounts(user_id) VALUES(?)", userID,
 		); err != nil {
 			return err
+		}
+		if v.AddMusic != nil {
+			if _, err := exec(
+				`INSERT INTO music_permissions(user_id, can_add_music) VALUES(?, ?)
+				ON CONFLICT(user_id) DO UPDATE SET can_add_music = excluded.can_add_music`,
+				userID, flag(v.AddMusic),
+			); err != nil {
+				return err
+			}
 		}
 		_, err := exec(
 			`UPDATE accounts SET

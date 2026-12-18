@@ -58,7 +58,9 @@ var _ = Describe("the extension", Label("e2e"), func() {
 			),
 		))
 		Expect(requested["folders"]).To(ConsistOf("music", "artwork", "cache"))
-		Expect(requested["services"]).To(ConsistOf("ffmpeg", "library_scan"))
+		Expect(
+			requested["services"],
+		).To(ConsistOf("ffmpeg", "library_scan", "music_requests"))
 		views := requested["views"].([]any)
 		names := make([]any, 0, len(views))
 		for _, v := range views {
@@ -162,6 +164,7 @@ var _ = Describe("system endpoints", Label("e2e"), func() {
 		}
 		Expect(names).To(ConsistOf(
 			"formPost", "songLyrics", "transcodeOffset", "indexBasedQueue",
+			"streamlineMusic",
 		))
 
 		bare := fetch(
@@ -502,6 +505,7 @@ var _ = Describe("the settings card", Label("e2e"), func() {
 			"can_share":            true,
 			"can_rate":             true,
 			"can_change_password":  true,
+			"can_add_music":        true,
 			"max_bit_rate":         float64(0),
 		}))
 	})

@@ -76,7 +76,7 @@ func (i *instance) setSubsonicPassword(u *testUser, password string) {
 // setSettings sets the account's permissions through the settings card, as an
 // admin does: keys are the card's field ids (can_stream, can_download,
 // can_manage_playlists, can_share, can_rate, can_change_password,
-// max_bit_rate), a key left out stays as it is.
+// can_add_music, max_bit_rate), a key left out stays as it is.
 func (i *instance) setSettings(u *testUser, values map[string]any) {
 	GinkgoHelper()
 	i.api(
