@@ -451,6 +451,7 @@ var _ = Describe("getCoverArt", Label("e2e"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.MkdirAll(filepath.Dir(poster("artists", artist.ID)), 0o755)).
 			To(Succeed())
+		//nolint:gosec // G703: the poster path is under the test stack's data dir
 		Expect(os.WriteFile(poster("artists", artist.ID), src, 0o600)).To(Succeed())
 		DeferCleanup(os.RemoveAll, filepath.Dir(poster("artists", artist.ID)))
 		raw := u.get("getCoverArt", url.Values{"id": {"ar-" + itoa(artist.ID)}})
