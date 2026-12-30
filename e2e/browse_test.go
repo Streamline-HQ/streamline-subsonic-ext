@@ -109,6 +109,80 @@ func browseBulkAlbum(tracks int) {
 	})
 }
 
+// browseBulkGenres adds an artist with albums albums of 11 playable tracks,
+// each album in 4 of genres genres, removed when the spec ends. It returns the
+// prefix of the genres' names.
+func browseBulkGenres(albums, genres int) string {
+	GinkgoHelper()
+	now := coreTime(time.Now())
+	tx, err := app.core.Begin()
+	Expect(err).NotTo(HaveOccurred())
+	exec := func(query string, args ...any) int64 {
+		GinkgoHelper()
+		res, err := tx.Exec(query, args...)
+		Expect(err).NotTo(HaveOccurred())
+		id, err := res.LastInsertId()
+		Expect(err).NotTo(HaveOccurred())
+		return id
+	}
+	name := app.unique("Genres")
+	artistID := exec(`INSERT INTO artists(create_time, update_time, mbid, name,
+		sort_name, genre) VALUES(?, ?, ?, ?, ?, '')`,
+		now, now, app.unique("genres-mbid"), name, name)
+	for a := range albums {
+		own := make([]string, 4)
+		for g := range own {
+			own[g] = fmt.Sprintf(`"%s %d"`, name, (a+g)%genres)
+		}
+		albumID := exec(`INSERT INTO albums(create_time, update_time, mbid,
+			title, type, status, genres, artist_albums)
+			VALUES(?, ?, ?, ?, 'album', 'available', ?, ?)`,
+			now, now, fmt.Sprintf("%s-%d", name, a), fmt.Sprintf("%s %d", name, a),
+			"["+strings.Join(own, ",")+"]", artistID)
+		for t := range 11 {
+			trackID := exec(`INSERT INTO tracks(create_time, update_time, title,
+				position, duration, album_tracks) VALUES(?, ?, ?, ?, 60, ?)`,
+				now, now, fmt.Sprintf("Song %d", t), t+1, albumID)
+			exec(`INSERT INTO media_files(create_time, update_time, path, size,
+				format, quality, duration_seconds, bitrate, audio_channels,
+				track_media_files) VALUES(?, ?, ?, 1000, 'flac', 'lossless', 60,
+				800000, 2, ?)`,
+				now, now, fmt.Sprintf("/genres/%d/%d.flac", albumID, t), trackID)
+		}
+	}
+	Expect(tx.Commit()).To(Succeed())
+	DeferCleanup(func() {
+		browseCore(`DELETE FROM media_files WHERE track_media_files IN
+			(SELECT t.id FROM tracks t JOIN albums a ON a.id = t.album_tracks
+			WHERE a.artist_albums = ?)`, artistID)
+		browseCore(`DELETE FROM tracks WHERE album_tracks IN
+			(SELECT id FROM albums WHERE artist_albums = ?)`, artistID)
+		browseCore("DELETE FROM albums WHERE artist_albums = ?", artistID)
+		browseCore("DELETE FROM artists WHERE id = ?", artistID)
+	})
+	return name
+}
+
+// browseFreshStats gives the planner statistics on the library as it is, as
+// the host takes them when it starts, until the spec ends. The suite's own
+// database starts empty, so without any.
+func browseFreshStats() {
+	GinkgoHelper()
+	reload := func() {
+		GinkgoHelper()
+		// A schema change makes every connection, the host's included, load
+		// the statistics again.
+		browseCore("CREATE TABLE stat_reload(x)")
+		browseCore("DROP TABLE stat_reload")
+	}
+	browseCore("ANALYZE")
+	reload()
+	DeferCleanup(func() {
+		browseCore("DELETE FROM sqlite_stat1")
+		reload()
+	})
+}
+
 // browseFewMusicFilesStat analyzes media_files, then has the planner believe
 // the library holds 3 music files, as the host's statistics read when the
 // music arrived after they were taken, until the spec ends.
@@ -681,6 +755,25 @@ var _ = Describe("browsing the library", Label("e2e"), func() {
 	})
 
 	Describe("genres", func() {
+		It(
+			"counts the genres of a large library within the statement limit",
+			func() {
+				name := browseBulkGenres(1000, 1000)
+				browseFreshStats()
+				var bulk []map[string]any
+				for _, g := range list(obj(u.call("getGenres", nil), "genres"), "genre") {
+					if strings.HasPrefix(g["value"].(string), name+" ") {
+						bulk = append(bulk, g)
+					}
+				}
+				Expect(bulk).To(HaveLen(1000))
+				for _, g := range bulk {
+					Expect(g["albumCount"]).To(BeEquivalentTo(4))
+					Expect(g["songCount"]).To(BeEquivalentTo(44))
+				}
+			},
+		)
+
 		It("lists genres and filters by them", func() {
 			var found map[string]any
 			for _, g := range list(obj(u.call("getGenres", nil), "genres"), "genre") {

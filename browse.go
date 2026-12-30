@@ -650,13 +650,18 @@ var browseAlbumGenres = `WITH ag AS (
 // release group's top genres on MusicBrainz), else its artists'. An album
 // counts once per genre, under every artist it is listed under, and a genre
 // no listed album is in is left out.
+//
+// The songs are counted once per album, then added up. Counted per genre in a
+// subquery instead, SQLite may scan every track for each genre: past the
+// host's 5 s statement limit on a library of 10,000 songs.
 func getGenres(c *reqCtx) sdk.Response {
-	rows, err := query(browseAlbumGenres + `
-		SELECT min(bg.name), count(*),
-			(SELECT count(t.id) FROM streamline_tracks t
-				JOIN bg st ON st.album_id = t.album_id
-				WHERE st.gkey = bg.gkey AND ` + browsePlayable("t") + `)
-		FROM bg GROUP BY bg.gkey`)
+	rows, err := query(browseAlbumGenres + `, songs AS (
+		SELECT t.album_id, count(*) AS n FROM streamline_tracks t
+		WHERE ` + browsePlayable("t") + ` GROUP BY t.album_id
+	)
+	SELECT min(bg.name), count(*), sum(songs.n)
+	FROM bg JOIN songs ON songs.album_id = bg.album_id
+	GROUP BY bg.gkey`)
 	if err != nil {
 		return c.failErr(err)
 	}
