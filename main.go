@@ -10,6 +10,7 @@ import (
 
 	"github.com/datahearth/streamline/extensions/sdk"
 	"github.com/streamline-hq/streamline-subsonic-ext/envelope"
+	"github.com/streamline-hq/streamline-subsonic-ext/music"
 )
 
 // version is the manifest's version and the serverVersion every response
@@ -75,14 +76,14 @@ func registerShare(h func(sdk.Request) sdk.Response) { shareHandler = h }
 const openSubsonicExtensions = "getOpenSubsonicExtensions"
 
 // extensions are the OpenSubsonic extensions this server implements.
-var extensions = []openSubsonicExtension{
-	{Name: "formPost", Versions: []int{1}},
-	{Name: "songLyrics", Versions: []int{1}},
-	{Name: "transcodeOffset", Versions: []int{1}},
-	{Name: "indexBasedQueue", Versions: []int{1}},
-	// 1 is searchMusic and addMusic, 3 adds musicState; 2 is the genre search,
-	// which this server does not answer.
-	{Name: "streamlineMusic", Versions: []int{1, 3}},
+func extensions() []openSubsonicExtension {
+	return []openSubsonicExtension{
+		{Name: "formPost", Versions: []int{1}},
+		{Name: "songLyrics", Versions: []int{1}},
+		{Name: "transcodeOffset", Versions: []int{1}},
+		{Name: "indexBasedQueue", Versions: []int{1}},
+		{Name: "streamlineMusic", Versions: music.Versions(streamlineMusic{})},
+	}
 }
 
 func route(r sdk.Request) sdk.Response {
@@ -118,7 +119,7 @@ func serveREST(r sdk.Request, name string) sdk.Response {
 		return c.failErr(envelope.MissingParam("callback"))
 	}
 	if name == openSubsonicExtensions {
-		return c.ok(&body{OpenSubsonicExtensions: extensions})
+		return c.ok(&body{OpenSubsonicExtensions: extensions()})
 	}
 	if err := c.checkClient(); err != nil {
 		return c.failErr(err)
