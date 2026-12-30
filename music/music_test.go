@@ -28,6 +28,8 @@ type fakeHost struct {
 	searched []string
 	users    []uint32
 	added    []AddCall
+	state    StateResult
+	asked    []StateCall
 }
 
 func (f *fakeHost) Search(userID uint32, query string) (SearchResult, error) {
@@ -40,6 +42,12 @@ func (f *fakeHost) Add(call AddCall) (AddResult, error) {
 	f.users = append(f.users, call.UserID)
 	f.added = append(f.added, call)
 	return AddResult{Outcome: f.outcome}, f.err
+}
+
+func (f *fakeHost) State(call StateCall) (StateResult, error) {
+	f.users = append(f.users, call.UserID)
+	f.asked = append(f.asked, call)
+	return f.state, f.err
 }
 
 func asEnvelope(err error) *envelope.Error {
@@ -368,4 +376,73 @@ var _ = g.Describe("Request", g.Label("unit"), func() {
 		_, isAPI := errors.AsType[*envelope.Error](err)
 		Expect(isAPI).To(BeFalse())
 	})
+})
+
+var _ = g.Describe("StateOf", g.Label("unit"), func() {
+	g.DescribeTable(
+		"asks for the ids given and answers their states and no other",
+		func(artist, album string, call StateCall, answer StateResult, wantJSON, wantXML string) {
+			h := &fakeHost{state: answer}
+
+			got, err := StateOf(h, 7, artist, album)
+
+			Expect(err).NotTo(HaveOccurred())
+			call.UserID = 7
+			Expect(h.asked).To(Equal([]StateCall{call}))
+			raw, err := json.Marshal(got)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(raw)).To(Equal(wantJSON))
+			raw, err = xml.Marshal(struct {
+				XMLName xml.Name `xml:"r"`
+				State   *State   `xml:"musicState"`
+			}{State: got})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(raw)).To(Equal("<r>" + wantXML + "</r>"))
+		},
+		g.Entry("an artist", artistID, "",
+			StateCall{ArtistMBID: artistMBID}, StateResult{Artist: "library"},
+			`{"artist":"library"}`,
+			`<musicState artist="library"></musicState>`),
+		g.Entry("an album", " ", albumID,
+			StateCall{AlbumMBID: albumMBID}, StateResult{Album: "requested"},
+			`{"album":"requested"}`,
+			`<musicState album="requested"></musicState>`),
+		g.Entry("both", artistID, albumID,
+			StateCall{ArtistMBID: artistMBID, AlbumMBID: albumMBID},
+			StateResult{Artist: "none", Album: "library"},
+			`{"artist":"none","album":"library"}`,
+			`<musicState artist="none" album="library"></musicState>`),
+	)
+
+	g.DescribeTable(
+		"refuses ids it cannot ask about before asking",
+		func(artist, album string, code int) {
+			h := &fakeHost{}
+			_, err := StateOf(h, 1, artist, album)
+			Expect(asEnvelope(err).Code).To(Equal(code))
+			Expect(h.asked).To(BeEmpty())
+		},
+		g.Entry("none", "", "", envelope.CodeMissingParam),
+		g.Entry("blank ones", " ", " ", envelope.CodeMissingParam),
+		g.Entry("a malformed artist", "mbar-nope", "", envelope.CodeNotFound),
+		g.Entry("a malformed album", artistID, "nope", envelope.CodeNotFound),
+		g.Entry("an album as the artist", albumID, "", envelope.CodeNotFound),
+		g.Entry("an artist as the album", "", artistID, envelope.CodeNotFound),
+		g.Entry("a library id", "ar-1", "", envelope.CodeNotFound),
+	)
+
+	g.DescribeTable(
+		"maps a host code to a Subsonic error",
+		func(code string, wantCode int, wantMessage string) {
+			h := &fakeHost{err: &Error{Code: code, Message: "host words"}}
+			_, err := StateOf(h, 1, artistID, "")
+			apiErr := asEnvelope(err)
+			Expect(apiErr.Code).To(Equal(wantCode))
+			Expect(apiErr.Message).To(Equal(wantMessage))
+		},
+		g.Entry("denied", CodeDenied, 0,
+			"Adding music is not available on this server"),
+		g.Entry("locked", CodeLocked, 40, "Wrong username or password"),
+		g.Entry("failed", CodeFailed, 0, "Streamline could not read its library"),
+	)
 })

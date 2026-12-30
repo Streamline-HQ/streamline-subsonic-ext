@@ -80,7 +80,9 @@ var extensions = []openSubsonicExtension{
 	{Name: "songLyrics", Versions: []int{1}},
 	{Name: "transcodeOffset", Versions: []int{1}},
 	{Name: "indexBasedQueue", Versions: []int{1}},
-	{Name: "streamlineMusic", Versions: []int{1}},
+	// 1 is searchMusic and addMusic, 3 adds musicState; 2 is the genre search,
+	// which this server does not answer.
+	{Name: "streamlineMusic", Versions: []int{1, 3}},
 }
 
 func route(r sdk.Request) sdk.Response {
