@@ -35,6 +35,7 @@ type body struct {
 	SearchResult3          *search3                `xml:"searchResult3,omitempty"          json:"searchResult3,omitempty"`
 	MusicSearch            *music.Search           `xml:"musicSearch,omitempty"            json:"musicSearch,omitempty"`
 	MusicAdd               *music.Add              `xml:"musicAdd,omitempty"               json:"musicAdd,omitempty"`
+	MusicState             *music.State            `xml:"musicState,omitempty"             json:"musicState,omitempty"`
 	Playlists              *playlists              `xml:"playlists,omitempty"              json:"playlists,omitempty"`
 	Playlist               *playlistWith           `xml:"playlist,omitempty"               json:"playlist,omitempty"`
 	Shares                 *shares                 `xml:"shares,omitempty"                 json:"shares,omitempty"`

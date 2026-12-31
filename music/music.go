@@ -1,6 +1,6 @@
 // Package music is the Subsonic side of adding music to Streamline: the
-// streamline/searchMusic and streamline/addMusic answers, built from what
-// Streamline's music_requests host functions return. The host is behind Host
+// streamline/searchMusic, streamline/addMusic and streamline/musicState
+// answers, built from what Streamline's music_requests host functions return. The host is behind Host
 // so the package runs without one; its types mirror the SDK's, field for
 // field, because the SDK only builds as wasm.
 package music
@@ -35,6 +35,7 @@ func (e *Error) Error() string { return e.Message }
 type Host interface {
 	Search(userID uint32, query string) (SearchResult, error)
 	Add(call AddCall) (AddResult, error)
+	State(call StateCall) (StateResult, error)
 }
 
 type ArtistRef struct {
@@ -92,6 +93,17 @@ type AddResult struct {
 	Outcome string `json:"outcome"`
 }
 
+type StateCall struct {
+	UserID     uint32 `json:"user_id"`
+	ArtistMBID string `json:"artist_mbid,omitempty"`
+	AlbumMBID  string `json:"album_mbid,omitempty"`
+}
+
+type StateResult struct {
+	Artist string `json:"artist,omitempty"`
+	Album  string `json:"album,omitempty"`
+}
+
 // Search is the musicSearch element. A state is none, requested or library.
 type Search struct {
 	Busy   bool           `xml:"busy,attr,omitempty" json:"busy,omitempty"`
@@ -139,6 +151,13 @@ type SearchSong struct {
 // Add is the musicAdd element: outcome is added or requested.
 type Add struct {
 	Outcome string `xml:"outcome,attr" json:"outcome"`
+}
+
+// State is the musicState element: the state of each id asked about, the other
+// left out.
+type State struct {
+	Artist string `xml:"artist,attr,omitempty" json:"artist,omitempty"`
+	Album  string `xml:"album,attr,omitempty"  json:"album,omitempty"`
 }
 
 // Find searches MusicBrainz for query, for the account userID. A busy host
@@ -269,6 +288,40 @@ func Request(h Host, userID uint32, p AddParams) (*Add, error) {
 		return nil, apiError(err, "Streamline could not take the request")
 	}
 	return &Add{Outcome: res.Outcome}, nil
+}
+
+// StateOf is the state of the artist, the album or both, in the words a search
+// gives its hits. At least one id is required, else error 10; an id of the
+// wrong kind is error 70.
+func StateOf(h Host, userID uint32, artistID, albumID string) (*State, error) {
+	hasArtist := strings.TrimSpace(artistID) != ""
+	hasAlbum := strings.TrimSpace(albumID) != ""
+	if !hasArtist && !hasAlbum {
+		return nil, envelope.MissingParam("artistId or albumId")
+	}
+	call := StateCall{UserID: userID}
+	var err error
+	if hasArtist {
+		if call.ArtistMBID, err = outsideMBID(
+			artistID,
+			ids.KindOutsideArtist,
+		); err != nil {
+			return nil, err
+		}
+	}
+	if hasAlbum {
+		if call.AlbumMBID, err = outsideMBID(
+			albumID,
+			ids.KindOutsideAlbum,
+		); err != nil {
+			return nil, err
+		}
+	}
+	res, err := h.State(call)
+	if err != nil {
+		return nil, apiError(err, "Streamline could not read its library")
+	}
+	return &State{Artist: res.Artist, Album: res.Album}, nil
 }
 
 // outsideMBID is the MBID of an outside id of the wanted kind; any other id is

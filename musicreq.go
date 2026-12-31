@@ -11,6 +11,7 @@ import (
 func init() {
 	register("streamline/searchMusic", searchMusic)
 	register("streamline/addMusic", addMusic)
+	register("streamline/musicState", musicState)
 }
 
 func searchMusic(c *reqCtx) sdk.Response {
@@ -42,6 +43,19 @@ func addMusic(c *reqCtx) sdk.Response {
 	return c.ok(&body{MusicAdd: res})
 }
 
+func musicState(c *reqCtx) sdk.Response {
+	if err := c.require(permAddMusic); err != nil {
+		return c.failErr(err)
+	}
+	res, err := music.StateOf(
+		streamlineMusic{}, c.user.ID, c.param("artistId"), c.param("albumId"),
+	)
+	if err != nil {
+		return c.failErr(err)
+	}
+	return c.ok(&body{MusicState: res})
+}
+
 // streamlineMusic is the music_requests host functions as music.Host. The
 // SDK's types and music's carry the same JSON, so an answer crosses by it.
 type streamlineMusic struct{}
@@ -67,6 +81,18 @@ func (streamlineMusic) Add(call music.AddCall) (music.AddResult, error) {
 		return music.AddResult{}, hostError(err)
 	}
 	return convert[music.AddResult](res)
+}
+
+func (streamlineMusic) State(call music.StateCall) (music.StateResult, error) {
+	in, err := convert[sdk.MusicStateCall](call)
+	if err != nil {
+		return music.StateResult{}, err
+	}
+	res, err := sdk.MusicState(in)
+	if err != nil {
+		return music.StateResult{}, hostError(err)
+	}
+	return convert[music.StateResult](res)
 }
 
 // hostError is a refusal the host coded, as music names it; any other error

@@ -88,7 +88,11 @@ Accounts are managed by an admin in Streamline's web UI (Settings → Users), ne
 
 Each item has a `state`: `none`, `requested` or `library`. A search answers `<musicSearch busy="true"/>` while Streamline is running other searches for this extension; the app asks again. `musicAdd` answers `added` or `requested`.
 
-The **Add music** switch on the **Subsonic apps** card turns both calls and the covers off for an account, with error 50. It is on by default. `getOpenSubsonicExtensions` is answered before sign-in and lists `streamlineMusic` whatever the switch says. Streamline must approve the `music_requests` service for the extension.
+`streamline/musicState` answers the state of an artist or an album the app already knows by its MusicBrainz id, without a search. It takes `artistId` (`mbar-…`), `albumId` (`mbal-…`) or both, and answers `{"musicState": {"artist": "library", "album": "none"}}`, or `<musicState artist="library" album="none"/>` in XML, with only the fields asked about. The states are the ones a search gives: `library` is an artist followed for all its releases or an album available, `requested` one that is on its way or waits for approval, and `none` anything else that can still be asked for, an id Streamline does not know included. Neither id is error 10, and a malformed id or one of another kind is error 70. It reads Streamline's database only, so it answers at once.
+
+`getOpenSubsonicExtensions` lists `streamlineMusic` with versions 1 (`searchMusic` and `addMusic`) and 3 (`musicState`).
+
+The **Add music** switch on the **Subsonic apps** card turns these calls and the covers off for an account, with error 50. It is on by default. `getOpenSubsonicExtensions` is answered before sign-in and lists `streamlineMusic` whatever the switch says. Streamline must approve the `music_requests` service for the extension.
 
 Adding a single track needs track requests in Streamline, which do not exist yet: `addMusic` with `kind=track` answers an error until they do.
 

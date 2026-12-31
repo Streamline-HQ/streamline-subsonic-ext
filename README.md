@@ -28,10 +28,10 @@ It lets any Subsonic app (Symfonium, DSub, Ultrasonic, Tempo, play:Sub, Feishin,
 | Covers | Album, artist, song and playlist covers, scaled to the requested size and cached |
 | Lyrics | Sidecar `.lrc` files (timed, enhanced LRC) and embedded lyrics tags, with their language |
 | Internet radio | A shared station list, managed by admins |
-| Adding music | `streamline/searchMusic` and `streamline/addMusic` search MusicBrainz and add or request an artist, album or track in Streamline, as the signed-in account |
+| Adding music | `streamline/searchMusic` and `streamline/addMusic` search MusicBrainz and add or request an artist, album or track in Streamline, as the signed-in account; `streamline/musicState` tells whether an artist or album is already there or asked for |
 | Admin | Library rescan and scan status, user listing, own password change |
 
-OpenSubsonic extensions: `formPost`, `songLyrics`, `transcodeOffset`, `indexBasedQueue`, and `streamlineMusic` (this server's own, for the two calls above); JSON, XML and JSONP responses.
+OpenSubsonic extensions: `formPost`, `songLyrics`, `transcodeOffset`, `indexBasedQueue`, and `streamlineMusic` (this server's own, for the three calls above); JSON, XML and JSONP responses.
 
 Not supported: podcasts, chat, jukebox mode, video and avatars.
 
@@ -39,7 +39,7 @@ The full user guide is [docs/wiki/Subsonic.md](docs/wiki/Subsonic.md).
 
 ## Install
 
-Requires a Streamline release that serves extensions at `/extensions/<name>` (extension contract version 2). Adding music also needs a release that knows the `music_requests` service; releases before v4.3.0 do not. Version 1.x of this extension targets the release before it, which mounted it at `/rest` and `/share`.
+Requires a Streamline release that serves extensions at `/extensions/<name>` (extension contract version 2). Adding music also needs a release that knows the `music_requests` service; releases before v4.3.0 do not. From the version that answers `streamline/musicState`, the extension needs a Streamline release with the `music_state` host function and does not start on an older one (v4.3.0 included), so update Streamline first. Version 1.x of this extension targets the release before it, which mounted it at `/rest` and `/share`.
 
 1. Download `subsonic.wasm` and `subsonic.wasm.sha256` from the [latest release](../../releases/latest).
 2. In Streamline, open **Settings → Extensions → Add**, give the URL of `subsonic.wasm` and its SHA-256, then review the views, folders and services it asks for. See the [Extensions](https://github.com/DataHearth/streamline/wiki/Extensions) wiki page.
