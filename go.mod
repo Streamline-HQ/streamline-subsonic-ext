@@ -3,7 +3,7 @@ module github.com/streamline-hq/streamline-subsonic-ext
 go 1.27.5
 
 require (
-	github.com/datahearth/streamline/extensions/sdk v0.0.0-20261230201806-eb0d1396ce3a
+	github.com/datahearth/streamline/extensions/sdk v0.0.0-20261231103758-9b10754418fc
 	github.com/onsi/ginkgo/v2 v2.41.0
 	github.com/onsi/gomega v1.47.6
 )
