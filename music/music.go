@@ -34,6 +34,9 @@ func (e *Error) Error() string { return e.Message }
 // is made for; the host trusts it.
 type Host interface {
 	Search(userID uint32, query string) (SearchResult, error)
+	SearchGenre(userID uint32, genre string) (SearchResult, error)
+	// CanSearchGenre tells whether SearchGenre can answer on this server.
+	CanSearchGenre() (bool, error)
 	Add(call AddCall) (AddResult, error)
 	State(call StateCall) (StateResult, error)
 }
@@ -160,26 +163,49 @@ type State struct {
 	Album  string `xml:"album,attr,omitempty"  json:"album,omitempty"`
 }
 
-// Find searches MusicBrainz for query, for the account userID. A busy host
+// Versions are the versions of streamlineMusic h can answer: 1 is searchMusic
+// and addMusic, 2 adds searchMusic by genre, 3 adds musicState. An app sends a
+// genre only when it reads 2, so 2 is there only when h can search one.
+func Versions(h Host) []int {
+	if can, err := h.CanSearchGenre(); err != nil || !can {
+		return []int{1, 3}
+	}
+	return []int{1, 2, 3}
+}
+
+// Find searches MusicBrainz for query, or lists the albums of genre that the
+// library does not hold, for the account userID. A busy host
 // answers a Search with only Busy set, not an error, so an app can tell it
 // from a failure.
-func Find(h Host, userID uint32, query string) (*Search, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
+func Find(h Host, userID uint32, query, genre string) (*Search, error) {
+	query, genre = strings.TrimSpace(query), strings.TrimSpace(genre)
+	search, term := h.Search, query
+	failed := "MusicBrainz could not be reached, try again later"
+	switch {
+	case query == "" && genre == "":
 		return nil, envelope.MissingParam("query")
+	case query != "" && genre != "":
+		return nil, &envelope.Error{
+			Code:    envelope.CodeGeneric,
+			Message: "Give either query or genre, not both",
+		}
+	case genre != "":
+		search, term = h.SearchGenre, genre
+		failed = "The genre's albums could not be fetched, try again later"
 	}
-	res, err := h.Search(userID, query)
+	res, err := search(userID, term)
 	if err != nil {
-		if hostErr, ok := errors.AsType[*Error](
-			err,
-		); ok &&
-			hostErr.Code == CodeBusy {
+		hostErr, _ := errors.AsType[*Error](err)
+		if hostErr != nil && hostErr.Code == CodeBusy {
 			return &Search{Busy: true}, nil
 		}
-		return nil, apiError(
-			err,
-			"MusicBrainz could not be reached, try again later",
-		)
+		if genre != "" && hostErr != nil && hostErr.Code == CodeUnavailable {
+			return nil, &envelope.Error{
+				Code:    envelope.CodeGeneric,
+				Message: "Searching by genre is not available on this server",
+			}
+		}
+		return nil, apiError(err, failed)
 	}
 	out := &Search{}
 	for _, a := range res.Artists {

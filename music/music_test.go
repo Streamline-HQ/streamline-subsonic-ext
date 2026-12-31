@@ -26,6 +26,8 @@ type fakeHost struct {
 	outcome  string
 	err      error
 	searched []string
+	genres   []string
+	canGenre bool
 	users    []uint32
 	added    []AddCall
 	state    StateResult
@@ -37,6 +39,17 @@ func (f *fakeHost) Search(userID uint32, query string) (SearchResult, error) {
 	f.searched = append(f.searched, query)
 	return f.result, f.err
 }
+
+func (f *fakeHost) SearchGenre(
+	userID uint32,
+	genre string,
+) (SearchResult, error) {
+	f.users = append(f.users, userID)
+	f.genres = append(f.genres, genre)
+	return f.result, f.err
+}
+
+func (f *fakeHost) CanSearchGenre() (bool, error) { return f.canGenre, f.err }
 
 func (f *fakeHost) Add(call AddCall) (AddResult, error) {
 	f.users = append(f.users, call.UserID)
@@ -76,7 +89,7 @@ var _ = g.Describe("Find", g.Label("unit"), func() {
 
 	g.It("answers the three lists with outside ids and the host's states", func() {
 		h := &fakeHost{result: full}
-		got, err := Find(h, 7, "  badbadnotgood ")
+		got, err := Find(h, 7, "  badbadnotgood ", "  ")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(h.searched).To(Equal([]string{"badbadnotgood"}))
 		Expect(h.users).To(Equal([]uint32{7}))
@@ -111,7 +124,7 @@ var _ = g.Describe("Find", g.Label("unit"), func() {
 					Artist: artist,
 				}},
 			}}
-			got, err := Find(h, 1, "ab")
+			got, err := Find(h, 1, "ab", "")
 			Expect(err).NotTo(HaveOccurred())
 
 			raw, err := json.Marshal(got)
@@ -127,7 +140,7 @@ var _ = g.Describe("Find", g.Label("unit"), func() {
 
 	g.It("writes the attributes as XML", func() {
 		h := &fakeHost{result: full}
-		got, err := Find(h, 1, "ab")
+		got, err := Find(h, 1, "ab", "")
 		Expect(err).NotTo(HaveOccurred())
 		raw, err := xml.Marshal(struct {
 			XMLName xml.Name `xml:"r"`
@@ -143,22 +156,76 @@ var _ = g.Describe("Find", g.Label("unit"), func() {
 		Expect(string(raw)).NotTo(ContainSubstring("busy"))
 	})
 
-	g.DescribeTable("refuses a query that is missing or blank with error 10",
-		func(query string) {
+	g.DescribeTable("refuses a call with neither query nor genre with error 10",
+		func(query, genre string) {
 			h := &fakeHost{}
-			_, err := Find(h, 1, query)
-			Expect(asEnvelope(err).Code).To(Equal(envelope.CodeMissingParam))
+			_, err := Find(h, 1, query, genre)
+			Expect(asEnvelope(err)).To(Equal(envelope.MissingParam("query")))
 			Expect(h.searched).To(BeEmpty())
+			Expect(h.genres).To(BeEmpty())
 		},
-		g.Entry("empty", ""),
-		g.Entry("spaces", "   "),
+		g.Entry("empty", "", ""),
+		g.Entry("spaces", "   ", "   "),
 	)
+
+	g.It("refuses both a query and a genre with error 0", func() {
+		h := &fakeHost{}
+		_, err := Find(h, 1, "ab", "Jazz")
+		apiErr := asEnvelope(err)
+		Expect(apiErr.Code).To(Equal(envelope.CodeGeneric))
+		Expect(apiErr.Message).To(Equal("Give either query or genre, not both"))
+		Expect(h.searched).To(BeEmpty())
+		Expect(h.genres).To(BeEmpty())
+	})
+
+	g.It("asks the host for a genre's albums", func() {
+		h := &fakeHost{result: SearchResult{Albums: full.Albums}}
+		got, err := Find(h, 7, " ", "  Hip Hop ")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(h.genres).To(Equal([]string{"Hip Hop"}))
+		Expect(h.searched).To(BeEmpty())
+		Expect(h.users).To(Equal([]uint32{7}))
+		Expect(got.Artist).To(BeEmpty())
+		Expect(got.Song).To(BeEmpty())
+		Expect(got.Album).To(HaveLen(1))
+		Expect(got.Album[0].ID).To(Equal(albumID))
+	})
+
+	g.It("answers an empty search for a genre with nothing to offer", func() {
+		got, err := Find(&fakeHost{}, 1, "", "Jazz")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal(&Search{}))
+	})
+
+	g.It("announces the genre search only when the host can run it", func() {
+		Expect(Versions(&fakeHost{canGenre: true})).To(Equal([]int{1, 2, 3}))
+		Expect(Versions(&fakeHost{})).To(Equal([]int{1, 3}))
+		refused := &fakeHost{canGenre: true, err: &Error{Code: CodeDenied}}
+		Expect(Versions(refused)).To(Equal([]int{1, 3}))
+	})
+
+	g.It("says a server without the genre search has none", func() {
+		h := &fakeHost{err: &Error{Code: CodeUnavailable, Message: "no token"}}
+		_, err := Find(h, 1, "", "Jazz")
+		Expect(asEnvelope(err)).To(Equal(&envelope.Error{
+			Code:    envelope.CodeGeneric,
+			Message: "Searching by genre is not available on this server",
+		}))
+	})
+
+	g.It("words a failed genre search without naming MusicBrainz alone", func() {
+		h := &fakeHost{err: &Error{Code: CodeFailed, Message: "host words"}}
+		_, err := Find(h, 1, "", "Jazz")
+		Expect(asEnvelope(err).Message).To(Equal(
+			"The genre's albums could not be fetched, try again later",
+		))
+	})
 
 	g.It("answers an ok busy marker when the host is busy", func() {
 		h := &fakeHost{
 			err: &Error{Code: CodeBusy, Message: "two searches are running"},
 		}
-		got, err := Find(h, 1, "ab")
+		got, err := Find(h, 1, "ab", "")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got).To(Equal(&Search{Busy: true}))
 		raw, err := json.Marshal(got)
@@ -170,7 +237,7 @@ var _ = g.Describe("Find", g.Label("unit"), func() {
 		"maps a host code to a Subsonic error",
 		func(code string, wantCode int, wantMessage string) {
 			h := &fakeHost{err: &Error{Code: code, Message: "host words"}}
-			_, err := Find(h, 1, "ab")
+			_, err := Find(h, 1, "ab", "")
 			apiErr := asEnvelope(err)
 			Expect(apiErr.Code).To(Equal(wantCode))
 			Expect(apiErr.Message).To(Equal(wantMessage))
@@ -206,7 +273,7 @@ var _ = g.Describe("Find", g.Label("unit"), func() {
 
 	g.It("hands a failed host call back as it is, for the generic error", func() {
 		boom := errors.New("sdk: host call failed")
-		_, err := Find(&fakeHost{err: boom}, 1, "ab")
+		_, err := Find(&fakeHost{err: boom}, 1, "ab", "")
 		Expect(err).To(MatchError(boom))
 		_, isAPI := errors.AsType[*envelope.Error](err)
 		Expect(isAPI).To(BeFalse())

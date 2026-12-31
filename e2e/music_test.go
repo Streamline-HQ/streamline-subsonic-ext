@@ -15,8 +15,8 @@ const (
 	outsideTrack  = "mbtr-00000000-0000-4000-8000-000000000003"
 )
 
-// None of these specs reaches MusicBrainz: each one stops at a check that
-// runs before the host is called.
+// None of these specs reaches MusicBrainz or ListenBrainz: each one stops at a
+// check that runs before either is asked.
 var _ = Describe("adding music", Label("e2e"), func() {
 	validAdd := url.Values{
 		"kind": {"album"}, "id": {outsideAlbum}, "title": {"IV"},
@@ -34,6 +34,15 @@ var _ = Describe("adding music", Label("e2e"), func() {
 			Expect(errorCode(u.callError("streamline/searchMusic", url.Values{
 				"query": {"  "},
 			}))).To(Equal(10))
+			Expect(errorCode(u.callError("streamline/searchMusic", url.Values{
+				"genre": {"  "},
+			}))).To(Equal(10))
+			both := u.callError("streamline/searchMusic", url.Values{
+				"query": {"badbadnotgood"}, "genre": {"Jazz"},
+			})
+			Expect(errorCode(both)).To(Equal(0))
+			Expect(both["message"]).
+				To(Equal("Give either query or genre, not both"))
 			Expect(errorCode(u.callError("streamline/addMusic", nil))).To(Equal(10))
 
 			bad := url.Values{
@@ -51,6 +60,15 @@ var _ = Describe("adding music", Label("e2e"), func() {
 			}
 			Expect(errorCode(u.callError("streamline/addMusic", wrongKind))).
 				To(Equal(70))
+		})
+
+		It("has no genre search without a ListenBrainz token", func() {
+			refused := u.callError("streamline/searchMusic", url.Values{
+				"genre": {"Jazz"},
+			})
+			Expect(errorCode(refused)).To(Equal(0))
+			Expect(refused["message"]).
+				To(Equal("Searching by genre is not available on this server"))
 		})
 
 		It("refuses a musicState with no id or a wrong one", func() {
@@ -201,6 +219,9 @@ var _ = Describe("adding music", Label("e2e"), func() {
 		It("refuses every call and the covers with error 50", func() {
 			search := url.Values{"query": {"badbadnotgood"}}
 			Expect(errorCode(u.callError("streamline/searchMusic", search))).
+				To(Equal(50))
+			genre := url.Values{"genre": {"Jazz"}}
+			Expect(errorCode(u.callError("streamline/searchMusic", genre))).
 				To(Equal(50))
 			Expect(errorCode(u.callError("streamline/addMusic", validAdd))).
 				To(Equal(50))

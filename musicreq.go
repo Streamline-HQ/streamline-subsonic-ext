@@ -18,7 +18,12 @@ func searchMusic(c *reqCtx) sdk.Response {
 	if err := c.require(permAddMusic); err != nil {
 		return c.failErr(err)
 	}
-	res, err := music.Find(streamlineMusic{}, c.user.ID, c.param("query"))
+	res, err := music.Find(
+		streamlineMusic{},
+		c.user.ID,
+		c.param("query"),
+		c.param("genre"),
+	)
 	if err != nil {
 		return c.failErr(err)
 	}
@@ -69,6 +74,25 @@ func (streamlineMusic) Search(
 		return music.SearchResult{}, hostError(err)
 	}
 	return convert[music.SearchResult](res)
+}
+
+func (streamlineMusic) SearchGenre(
+	userID uint32,
+	genre string,
+) (music.SearchResult, error) {
+	res, err := sdk.MusicSearchGenre(userID, genre)
+	if err != nil {
+		return music.SearchResult{}, hostError(err)
+	}
+	return convert[music.SearchResult](res)
+}
+
+func (streamlineMusic) CanSearchGenre() (bool, error) {
+	info, err := sdk.MusicInfo()
+	if err != nil {
+		return false, hostError(err)
+	}
+	return info.GenreSearch, nil
 }
 
 func (streamlineMusic) Add(call music.AddCall) (music.AddResult, error) {
