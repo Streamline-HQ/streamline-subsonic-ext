@@ -15,7 +15,7 @@ import (
 
 // version is the manifest's version and the serverVersion every response
 // carries.
-const version = "2.3.0"
+const version = "2.4.0"
 
 // main is never run in a reactor module. It names the two exports only so the
 // unused linter sees them as entry points; nothing else calls them.
